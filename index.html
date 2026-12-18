@@ -114,19 +114,6 @@ scene.add(spark);
 const pivot = new THREE.Group();
 scene.add(pivot);
 
-// soft contact shadow to ground it on the surface
-const shadowTex = (() => {
-  const c = document.createElement("canvas"); c.width = c.height = 256;
-  const g = c.getContext("2d");
-  const r = g.createRadialGradient(128,128,10,128,128,128);
-  r.addColorStop(0,"rgba(0,0,0,0.55)"); r.addColorStop(0.6,"rgba(0,0,0,0.25)"); r.addColorStop(1,"rgba(0,0,0,0)");
-  g.fillStyle = r; g.fillRect(0,0,256,256);
-  return new THREE.CanvasTexture(c);
-})();
-const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.6,4.6),
-  new THREE.MeshBasicMaterial({ map:shadowTex, transparent:true, depthWrite:false }));
-shadow.rotation.x = -Math.PI/2; shadow.position.y = -0.02;
-pivot.add(shadow);
 
 // ---------- view state ----------
 const DEF = { yaw:0, elev:0.62, dist:5.0, scale:1, x:0, z:0 };
