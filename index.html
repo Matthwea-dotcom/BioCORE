@@ -19,6 +19,7 @@
   button{font:600 15px/1 inherit;font-family:inherit;color:#f4f1ea;background:rgba(20,20,20,.62);
     border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:13px 18px;
     -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  button:disabled{opacity:.55}
   button.on{background:rgba(244,241,234,.92);color:#151515}
   #scale{position:fixed;z-index:3;top:calc(16px + env(safe-area-inset-top));right:16px;
     font:600 13px/1 inherit;font-family:inherit;padding:9px 12px;border-radius:999px;
@@ -80,6 +81,7 @@
 <div id="title">BioCORE · site model</div>
 <div id="hint">Drag to rotate · Pinch to scale<br>Two fingers to move · Double-tap to reset</div>
 <div id="ui">
+  <button id="bNight" disabled>Night 0%</button>
   <button id="bSpin" class="on">Spin</button>
   <button id="bFull">Full screen</button>
   <button id="bReset">Reset</button>
@@ -132,7 +134,7 @@ function applyView(){
 const baseQuat = new THREE.Quaternion();
 
 // ---------- load splat ----------
-async function fetchWithProgress(url, fallbackSize){
+async function fetchWithProgress(url, fallbackSize, onPct){
   const res = await fetch(url);
   if(!res.ok) throw new Error("HTTP " + res.status);
   const total = +res.headers.get("content-length") || fallbackSize;
@@ -141,30 +143,58 @@ async function fetchWithProgress(url, fallbackSize){
     const { done, value } = await reader.read();
     if(done) break;
     parts.push(value); got += value.length;
-    goBtn.textContent = "Loading " + Math.min(99, Math.round(got/total*100)) + "%";
+    onPct(Math.min(99, Math.round(got/total*100)));
   }
   return new Blob(parts);
 }
-async function loadSplat(){
+// GitHub Pages serves the .spz directly; the Claude artifact only serves text,
+// so there each .spz ships base64-encoded as a .txt
+async function loadSpz(name, size, b64size, onPct){
   let bytes;
   try{
-    // GitHub Pages: serve the .spz directly
-    bytes = new Uint8Array(await (await fetchWithProgress("biocore.spz", 23473427)).arrayBuffer());
+    bytes = new Uint8Array(await (await fetchWithProgress(name, size, onPct)).arrayBuffer());
   }catch(e){
-    // Claude artifact: hosting only serves text, so the .spz ships base64-encoded
-    const txt = await (await fetchWithProgress("biocore.spz.b64.txt", 31297904)).text();
+    const txt = await (await fetchWithProgress(name + ".b64.txt", b64size, onPct)).text();
     const bin = atob(txt.trim()); bytes = new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
   }
-  statusEl.textContent = "Loading 99%";
   const mesh = new SplatMesh({ fileBytes: bytes, fileType: "spz" });
   await mesh.initialized;
-  pivot.add(mesh);
+  return mesh;
 }
 
-loadSplat().then(() => {
+// ---------- day / night ----------
+let dayMesh = null, nightMesh = null, isNight = false, fade = 1; // fade: 0 = day, 1 = target reached
+const nightBtn = $("bNight");
+function setNightLabel(){ nightBtn.textContent = isNight ? "Day" : "Night"; nightBtn.classList.toggle("on", isNight); }
+nightBtn.onclick = () => {
+  if(!nightMesh) return;
+  isNight = !isNight; fade = 0;
+  dayMesh.visible = true; nightMesh.visible = true;
+  setNightLabel();
+};
+function stepFade(dt){
+  if(!nightMesh || fade >= 1) return;
+  fade = Math.min(1, fade + dt / 0.8);
+  const k = fade * fade * (3 - 2 * fade);           // smoothstep
+  const n = isNight ? k : 1 - k;
+  nightMesh.opacity = n; dayMesh.opacity = 1 - n;
+  if(fade >= 1){ dayMesh.visible = !isNight; nightMesh.visible = isNight; }
+}
+
+loadSpz("biocore.spz", 23473427, 31297904, pct => statusEl.textContent = "Loading " + pct + "%").then(mesh => {
+  dayMesh = mesh; pivot.add(mesh);
   goBtn.disabled = false; goBtn.textContent = "Enter the BioCORE";
-}).catch(e => { goBtn.textContent = "Load error: " + e.message; });
+  // night version loads in the background once day is ready
+  return loadSpz("biocore_night.spz", 3004078, 4005440, pct => { nightBtn.textContent = "Night " + pct + "%"; });
+}).then(mesh => {
+  if(!mesh) return;
+  nightMesh = mesh; mesh.opacity = 0; mesh.visible = false; pivot.add(mesh);
+  nightBtn.disabled = false; setNightLabel();
+}).catch(e => {
+  if(!dayMesh) goBtn.textContent = "Load error: " + e.message;
+  else nightBtn.style.display = "none";
+});
 
 applyView();
 
@@ -249,6 +279,7 @@ let last = performance.now();
 renderer.setAnimationLoop(t => {
   const dt = (t - last)/1000; last = t;
   if(spin){ S.yaw += dt * 0.25; pivot.rotation.y = S.yaw; }
+  stepFade(dt);
   renderer.render(scene, camera);
 });
 </script>
