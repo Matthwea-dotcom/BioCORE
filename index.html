@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Biodome AR Model</title>
-<meta name="claude:search" content="Interactive 3D Gaussian splat viewer of a biodome site model for a design review. Viewers drag to rotate, pinch to scale and move the model over a camera feed or a dark backdrop. Looks like a tabletop architectural model.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>BioCORE</title>
+<meta name="claude:search" content="Interactive 3D Gaussian splat viewer of a biodome site model for a design review. Viewers drag to rotate, pinch to scale and move the model on a black backdrop while it spins. Looks like a tabletop architectural model.">
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#f4f1ea;
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#f4f1ea;
     font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
     -webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
-  #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;background:#1b1b1b}
-  #bg{position:fixed;inset:0;z-index:0;background:radial-gradient(ellipse at 50% 60%,#3a3a38 0%,#161615 75%)}
   canvas{position:fixed;inset:0;z-index:1;display:block}
   #ui{position:fixed;z-index:3;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));
     display:flex;justify-content:center;gap:10px;flex-wrap:wrap;pointer-events:none}
@@ -27,19 +27,36 @@
     font:600 13px/1.2 inherit;font-family:inherit;padding:9px 12px;border-radius:999px;
     background:rgba(20,20,20,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
   #start{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:18px;background:#141413;text-align:center;padding:24px}
-  #start h1{margin:0;font-size:34px;letter-spacing:.02em;font-weight:700}
-  #start p{margin:0;max-width:460px;opacity:.72;font-size:15px;line-height:1.45}
-  #start .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
-  #start button{font-size:17px;padding:16px 26px}
-  #go{background:#f4f1ea;color:#151515}
-  #bar{width:260px;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
-  #fill{height:100%;width:0;background:#f4f1ea;transition:width .15s}
-  #status{font-size:13px;opacity:.6;min-height:1em}
+    justify-content:center;gap:34px;background:#000;text-align:center;padding:24px;overflow:hidden;
+    transition:opacity .6s}
+  #start.out{opacity:0;pointer-events:none}
+  #intro{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:0;transition:opacity 1.2s}
+  #intro.on{opacity:1}
+  #start::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),
+      radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.75) 100%)}
+  #start::after{content:"";position:absolute;left:0;right:0;height:18%;z-index:1;pointer-events:none;
+    background:linear-gradient(180deg,transparent,rgba(255,255,255,.05),transparent);animation:roll 7s linear infinite}
+  @keyframes roll{from{top:-20%}to{top:110%}}
+  #start h1,#start button{position:relative;z-index:2;font-family:"VT323",ui-monospace,Menlo,monospace;font-weight:400}
+  #start h1{margin:0;font-size:clamp(72px,14vw,168px);line-height:.9;letter-spacing:.04em;color:#f2f2ee;
+    text-shadow:-3px 0 rgba(255,40,80,.75),3px 0 rgba(40,200,255,.75),0 0 24px rgba(255,255,255,.35);
+    animation:jit 4s steps(1) infinite}
+  @keyframes jit{0%,100%{transform:none}91%{transform:translateX(2px) skewX(-2deg)}93%{transform:translateX(-3px)}95%{transform:none}}
+  #go{font-size:30px;letter-spacing:.06em;padding:12px 30px;border-radius:4px;
+    background:rgba(0,0,0,.55);color:#f2f2ee;border:2px solid rgba(242,242,238,.85);
+    text-shadow:-1px 0 rgba(255,40,80,.6),1px 0 rgba(40,200,255,.6);-webkit-backdrop-filter:none;backdrop-filter:none}
+  #go:disabled{opacity:.7}
+  #go:not(:disabled){animation:blink 1.6s steps(1) infinite}
+  @keyframes blink{50%{border-color:rgba(242,242,238,.35)}}
+  @media (prefers-reduced-motion:reduce){#start h1,#go,#start::after{animation:none!important}}
   #hint{position:fixed;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);
     font-size:14px;opacity:0;transition:opacity .6s;background:rgba(20,20,20,.6);padding:12px 16px;
     border-radius:14px;text-align:center;line-height:1.5;pointer-events:none}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -49,26 +66,18 @@
 </script>
 </head>
 <body>
-<div id="bg"></div>
-<video id="cam" playsinline muted autoplay style="display:none"></video>
 
 <div id="start">
-  <h1>Biodome</h1>
-  <p>Scaled site model. Drag to rotate, pinch to scale, two fingers to move. Tilt the iPad to look around it.</p>
-  <div id="bar"><div id="fill"></div></div>
-  <div id="status">Loading model…</div>
-  <div class="row">
-    <button id="go" disabled>Start with camera</button>
-    <button id="nocam" disabled>View without camera</button>
-  </div>
+  <video id="intro" src="intro.mp4" autoplay muted loop playsinline preload="auto"></video>
+  <h1>BioCORE</h1>
+  <button id="go" disabled>Loading 0%</button>
 </div>
 
-<div id="title">Biodome · site model</div>
+<div id="title">BioCORE · site model</div>
 <div id="hint">Drag to rotate · Pinch to scale<br>Two fingers to move · Double-tap to reset</div>
 <div id="ui">
-  <button id="bCam">Camera</button>
-  <button id="bMotion">Motion</button>
-  <button id="bSpin">Spin</button>
+  <button id="bSpin" class="on">Spin</button>
+  <button id="bFull">Full screen</button>
   <button id="bReset">Reset</button>
 </div>
 
@@ -77,13 +86,19 @@ import * as THREE from "three";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 
 const $ = id => document.getElementById(id);
-const statusEl = $("status");
+const goBtn = $("go");
+const statusEl = { set textContent(t){ if(goBtn.disabled) goBtn.textContent = t; } };
+// fade the intro loop in once it can play
+const intro = $("intro");
+const showIntro = () => intro.classList.add("on");
+if(intro.readyState >= 3) showIntro(); else intro.addEventListener("canplay", showIntro, { once:true });
+intro.play().catch(()=>{});
 
 // ---------- three / spark setup ----------
 const renderer = new THREE.WebGLRenderer({ antialias:false, alpha:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.setClearColor(0x000000, 0);
+renderer.setClearColor(0x000000, 1);
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -112,7 +127,7 @@ pivot.add(shadow);
 // ---------- view state ----------
 const DEF = { yaw:0, elev:0.62, dist:4.3, scale:1, x:0, z:0 };
 const S = { ...DEF };
-let spin = false, motionOn = false;
+let spin = true;
 
 function applyView(){
   pivot.rotation.y = S.yaw;
@@ -136,80 +151,30 @@ async function loadSplat(){
     const { done, value } = await reader.read();
     if(done) break;
     parts.push(value); got += value.length;
-    $("fill").style.width = Math.min(100, got/total*100) + "%";
+    goBtn.textContent = "Loading " + Math.min(99, Math.round(got/total*100)) + "%";
   }
   const txt = await new Blob(parts).text();
   const bin = atob(txt.trim()); const buf = new Uint8Array(bin.length);
   for(let i=0;i<bin.length;i++) buf[i] = bin.charCodeAt(i);
   got = buf.length;
-  statusEl.textContent = "Preparing splats…";
+  statusEl.textContent = "Loading 99%";
   const mesh = new SplatMesh({ fileBytes: buf.subarray(0,got), fileType: "splat" });
   await mesh.initialized;
   pivot.add(mesh);
 }
 
 loadSplat().then(() => {
-  statusEl.textContent = "Ready";
-  $("go").disabled = false; $("nocam").disabled = false;
-}).catch(e => { statusEl.textContent = "Could not load model: " + e.message; });
+  goBtn.disabled = false; goBtn.textContent = "Enter the BioCORE";
+}).catch(e => { goBtn.textContent = "Load error: " + e.message; });
 
 applyView();
-
-// inside a sandboxed frame (e.g. a Claude artifact) camera and motion are blocked
-if(window.self !== window.top){
-  ["go","bCam","bMotion"].forEach(id => $(id).style.display = "none");
-  $("nocam").textContent = "Open model";
-}
-
-// ---------- camera feed ----------
-let stream = null;
-async function camOn(){
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:"environment" },
-      width:{ ideal:1920 }, height:{ ideal:1440 } }, audio:false });
-    const v = $("cam"); v.srcObject = stream; v.style.display = "block"; await v.play();
-    $("bCam").classList.add("on");
-  }catch(e){ camOff(); $("bCam").style.display="none"; flash("Camera not available here — showing plain background"); }
-}
-function camOff(){
-  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream = null; }
-  $("cam").style.display = "none"; $("bCam").classList.remove("on");
-}
-
-// ---------- device motion (3DoF look-around) ----------
-const devQ = new THREE.Quaternion(), refInv = new THREE.Quaternion(), rel = new THREE.Quaternion();
-const _e = new THREE.Euler(), _q1 = new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),
-      _q0 = new THREE.Quaternion(), zee = new THREE.Vector3(0,0,1);
-let haveRef = false, lastOri = null;
-function onOri(ev){
-  if(ev.alpha == null) return;
-  lastOri = ev;
-}
-function deviceQuat(ev, out){
-  const d = THREE.MathUtils.DEG2RAD;
-  const orient = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * d;
-  _e.set(ev.beta*d, ev.alpha*d, -ev.gamma*d, "YXZ");
-  out.setFromEuler(_e); out.multiply(_q1); out.multiply(_q0.setFromAxisAngle(zee, -orient));
-  return out;
-}
-function recalibrate(){ haveRef = false; }
-async function motionToggle(){
-  if(motionOn){ motionOn = false; $("bMotion").classList.remove("on"); return; }
-  try{
-    if(typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission){
-      const r = await DeviceOrientationEvent.requestPermission();
-      if(r !== "granted"){ $("bMotion").style.display="none"; return; }
-    }
-    addEventListener("deviceorientation", onOri);
-    motionOn = true; recalibrate(); $("bMotion").classList.add("on");
-  }catch(e){ $("bMotion").style.display="none"; }
-}
 
 // ---------- touch gestures ----------
 const pts = new Map(); let g0 = null, lastTap = 0;
 const el = renderer.domElement;
 el.addEventListener("pointerdown", e => {
   el.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if(spin){ spin = false; $("bSpin").classList.remove("on"); }
   startGesture();
   const now = performance.now();
   if(pts.size === 1){ if(now - lastTap < 300) reset(); lastTap = now; }
@@ -240,22 +205,42 @@ const mid = p => ({ x:p.reduce((a,b)=>a+b.x,0)/p.length, y:p.reduce((a,b)=>a+b.y
 const span = p => p.length<2 ? 0 : Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y);
 document.addEventListener("gesturestart", e => e.preventDefault());
 
-function reset(){ Object.assign(S, DEF); recalibrate(); applyView(); }
+function reset(){ Object.assign(S, DEF); applyView(); }
 
 // ---------- buttons ----------
-$("go").onclick = async () => { $("start").remove(); await camOn(); await motionToggle(); showHint(); };
-$("nocam").onclick = () => { $("start").remove(); showHint(); };
-$("bCam").onclick = () => stream ? camOff() : camOn();
-$("bMotion").onclick = motionToggle;
+$("go").onclick = () => {
+  const st = $("start"); st.classList.add("out");
+  setTimeout(() => { intro.pause(); st.remove(); }, 650);
+  showHint();
+};
+$("bFull").onclick = toggleFull;
 $("bSpin").onclick = () => { spin = !spin; $("bSpin").classList.toggle("on", spin); };
 $("bReset").onclick = reset;
+
+// ---------- full screen ----------
+function toggleFull(){
+  const d = document, root = d.documentElement;
+  const isFull = d.fullscreenElement || d.webkitFullscreenElement;
+  try{
+    if(isFull) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else{
+      const req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if(req){ const r = req.call(root); if(r && r.catch) r.catch(()=>flash("Use Share → Add to Home Screen for full screen")); }
+      else flash("Use Share → Add to Home Screen for full screen");
+    }
+  }catch(e){ flash("Use Share → Add to Home Screen for full screen"); }
+}
+["fullscreenchange","webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, () => {
+  const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  $("bFull").classList.toggle("on", on); $("bFull").textContent = on ? "Exit full screen" : "Full screen";
+}));
 
 function showHint(){ const h=$("hint"); h.style.opacity=1; setTimeout(()=>h.style.opacity=0, 3500); }
 function flash(msg){ const h=$("hint"); h.textContent=msg; h.style.opacity=1; setTimeout(()=>h.style.opacity=0, 2500); }
 
 addEventListener("resize", () => {
   camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); recalibrate();
+  renderer.setSize(innerWidth, innerHeight);
 });
 
 // ---------- loop ----------
@@ -263,13 +248,6 @@ let last = performance.now();
 renderer.setAnimationLoop(t => {
   const dt = (t - last)/1000; last = t;
   if(spin){ S.yaw += dt * 0.25; pivot.rotation.y = S.yaw; }
-  camera.quaternion.copy(baseQuat);
-  if(motionOn && lastOri){
-    deviceQuat(lastOri, devQ);
-    if(!haveRef){ refInv.copy(devQ).invert(); haveRef = true; }
-    rel.copy(refInv).multiply(devQ);
-    camera.quaternion.multiply(rel);
-  }
   renderer.render(scene, camera);
 });
 </script>
