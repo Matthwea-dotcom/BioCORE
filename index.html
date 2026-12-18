@@ -162,10 +162,10 @@ async function loadSplat(){
   let bytes;
   try{
     // GitHub Pages: serve the .spz directly
-    bytes = new Uint8Array(await (await fetchWithProgress("biocore.spz", 24590342)).arrayBuffer());
+    bytes = new Uint8Array(await (await fetchWithProgress("biocore.spz", 23473427)).arrayBuffer());
   }catch(e){
     // Claude artifact: hosting only serves text, so the .spz ships base64-encoded
-    const txt = await (await fetchWithProgress("biocore.spz.b64.txt", 32787124)).text();
+    const txt = await (await fetchWithProgress("biocore.spz.b64.txt", 31297904)).text();
     const bin = atob(txt.trim()); bytes = new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
   }
