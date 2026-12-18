@@ -46,6 +46,9 @@
   #go{font-size:30px;letter-spacing:.06em;padding:12px 30px;border-radius:4px;
     background:rgba(0,0,0,.55);color:#f2f2ee;border:2px solid rgba(242,242,238,.85);
     text-shadow:-1px 0 rgba(255,40,80,.6),1px 0 rgba(40,200,255,.6);-webkit-backdrop-filter:none;backdrop-filter:none}
+  #start #fsIntro{position:absolute;z-index:2;top:calc(16px + env(safe-area-inset-top));right:16px;
+    font-family:"VT323",ui-monospace,Menlo,monospace;font-size:24px;letter-spacing:.04em;padding:6px 14px;
+    border-radius:4px;background:rgba(0,0,0,.45);color:#f2f2ee;border:1px solid rgba(242,242,238,.6)}
   #go:disabled{opacity:.7}
   #go:not(:disabled){animation:blink 1.6s steps(1) infinite}
   @keyframes blink{50%{border-color:rgba(242,242,238,.35)}}
@@ -71,6 +74,7 @@
   <video id="intro" src="intro.mp4" autoplay muted loop playsinline preload="auto"></video>
   <h1>BioCORE</h1>
   <button id="go" disabled>Loading 0%</button>
+  <button id="fsIntro">[ ] Full screen</button>
 </div>
 
 <div id="title">BioCORE · site model</div>
@@ -125,7 +129,7 @@ shadow.rotation.x = -Math.PI/2; shadow.position.y = -0.02;
 pivot.add(shadow);
 
 // ---------- view state ----------
-const DEF = { yaw:0, elev:0.62, dist:4.3, scale:1, x:0, z:0 };
+const DEF = { yaw:0, elev:0.62, dist:5.0, scale:1, x:0, z:0 };
 const S = { ...DEF };
 let spin = true;
 
@@ -141,11 +145,10 @@ function applyView(){
 const baseQuat = new THREE.Quaternion();
 
 // ---------- load splat ----------
-async function loadSplat(){
-  // splat data ships base64-encoded as a .txt (hosting only serves text types)
-  const res = await fetch("biodome.splat.b64.txt");
+async function fetchWithProgress(url, fallbackSize){
+  const res = await fetch(url);
   if(!res.ok) throw new Error("HTTP " + res.status);
-  const total = +res.headers.get("content-length") || 17066668;
+  const total = +res.headers.get("content-length") || fallbackSize;
   const reader = res.body.getReader(); const parts = []; let got = 0;
   for(;;){
     const { done, value } = await reader.read();
@@ -153,12 +156,21 @@ async function loadSplat(){
     parts.push(value); got += value.length;
     goBtn.textContent = "Loading " + Math.min(99, Math.round(got/total*100)) + "%";
   }
-  const txt = await new Blob(parts).text();
-  const bin = atob(txt.trim()); const buf = new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++) buf[i] = bin.charCodeAt(i);
-  got = buf.length;
+  return new Blob(parts);
+}
+async function loadSplat(){
+  let bytes;
+  try{
+    // GitHub Pages: serve the .spz directly
+    bytes = new Uint8Array(await (await fetchWithProgress("biocore.spz", 24590342)).arrayBuffer());
+  }catch(e){
+    // Claude artifact: hosting only serves text, so the .spz ships base64-encoded
+    const txt = await (await fetchWithProgress("biocore.spz.b64.txt", 32787124)).text();
+    const bin = atob(txt.trim()); bytes = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  }
   statusEl.textContent = "Loading 99%";
-  const mesh = new SplatMesh({ fileBytes: buf.subarray(0,got), fileType: "splat" });
+  const mesh = new SplatMesh({ fileBytes: bytes, fileType: "spz" });
   await mesh.initialized;
   pivot.add(mesh);
 }
@@ -214,6 +226,7 @@ $("go").onclick = () => {
   showHint();
 };
 $("bFull").onclick = toggleFull;
+$("fsIntro").onclick = toggleFull;
 $("bSpin").onclick = () => { spin = !spin; $("bSpin").classList.toggle("on", spin); };
 $("bReset").onclick = reset;
 
@@ -233,6 +246,7 @@ function toggleFull(){
 ["fullscreenchange","webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, () => {
   const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
   $("bFull").classList.toggle("on", on); $("bFull").textContent = on ? "Exit full screen" : "Full screen";
+  const fi = $("fsIntro"); if(fi) fi.textContent = on ? "[x] Exit full screen" : "[ ] Full screen";
 }));
 
 function showHint(){ const h=$("hint"); h.style.opacity=1; setTimeout(()=>h.style.opacity=0, 3500); }
