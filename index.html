@@ -199,10 +199,12 @@ loadSpz("biocore.spz", 23473427, 31297904, pct => statusEl.textContent = "Loadin
 applyView();
 
 // ---------- touch gestures ----------
-const pts = new Map(); let g0 = null, lastTap = 0;
+const pts = new Map(); let g0 = null, lastTap = 0, mousePan = false;
 const el = renderer.domElement;
 el.addEventListener("pointerdown", e => {
   el.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  // mouse: right button, middle button or Shift+drag moves the model instead of rotating
+  mousePan = e.pointerType === "mouse" && (e.button === 1 || e.button === 2 || e.shiftKey);
   if(spin){ spin = false; $("bSpin").classList.remove("on"); }
   startGesture();
   const now = performance.now();
@@ -212,7 +214,11 @@ el.addEventListener("pointermove", e => {
   if(!pts.has(e.pointerId)) return;
   pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
   const p = [...pts.values()];
-  if(p.length === 1 && g0.n === 1){
+  if(p.length === 1 && g0.n === 1 && mousePan){
+    const k = S.dist / innerHeight * 1.1;
+    S.x = g0.x + (p[0].x - g0.c.x) * k;
+    S.z = g0.z + (p[0].y - g0.c.y) * k / Math.max(Math.sin(S.elev), .35);
+  } else if(p.length === 1 && g0.n === 1){
     const dx = p[0].x - g0.c.x, dy = p[0].y - g0.c.y;
     S.yaw = g0.yaw + dx * 0.008;
     S.elev = THREE.MathUtils.clamp(g0.elev + dy * 0.004, 0.12, 1.45);
@@ -233,6 +239,44 @@ function startGesture(){ const p=[...pts.values()]; if(!p.length) return;
 const mid = p => ({ x:p.reduce((a,b)=>a+b.x,0)/p.length, y:p.reduce((a,b)=>a+b.y,0)/p.length });
 const span = p => p.length<2 ? 0 : Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y);
 document.addEventListener("gesturestart", e => e.preventDefault());
+el.addEventListener("contextmenu", e => e.preventDefault());
+el.addEventListener("mousedown", e => { if(e.button === 1) e.preventDefault(); });   // no autoscroll on middle-click
+
+// ---------- mouse wheel / trackpad zoom ----------
+el.addEventListener("wheel", e => {
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1;   // lines / pages to pixels
+  const f = Math.exp(-e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0015));       // ctrlKey = trackpad pinch
+  S.scale = THREE.MathUtils.clamp(S.scale * f, 0.25, 4);
+  applyView();
+}, { passive:false });
+
+// ---------- keyboard ----------
+addEventListener("keydown", e => {
+  if($("start") || e.metaKey || e.altKey) return;
+  const k = e.key, rot = 0.12, step = 0.15;
+  let used = true;
+  if(k === "ArrowLeft") S.yaw -= rot;
+  else if(k === "ArrowRight") S.yaw += rot;
+  else if(k === "ArrowUp") S.elev = Math.min(1.45, S.elev + 0.08);
+  else if(k === "ArrowDown") S.elev = Math.max(0.12, S.elev - 0.08);
+  else if(k === "+" || k === "=") S.scale = Math.min(4, S.scale * 1.15);
+  else if(k === "-" || k === "_") S.scale = Math.max(0.25, S.scale / 1.15);
+  else if(k === "w" || k === "W") S.z -= step;
+  else if(k === "s" || k === "S") S.z += step;
+  else if(k === "a" || k === "A") S.x -= step;
+  else if(k === "d" || k === "D") S.x += step;
+  else if(k === "r" || k === "R") reset();
+  else if(k === "f" || k === "F") toggleFull();
+  else if(k === "n" || k === "N") nightBtn.click();
+  else if(k === " ") $("bSpin").click();
+  else used = false;
+  if(used){
+    e.preventDefault();
+    if(k !== " " && spin){ spin = false; $("bSpin").classList.remove("on"); }
+    applyView();
+  }
+});
 
 function reset(){ Object.assign(S, DEF); applyView(); }
 
@@ -266,7 +310,9 @@ function toggleFull(){
   const fi = $("fsIntro"); if(fi) fi.textContent = on ? "[x] Exit full screen" : "[ ] Full screen";
 }));
 
-function showHint(){ const h=$("hint"); h.style.opacity=1; setTimeout(()=>h.style.opacity=0, 3500); }
+if(matchMedia("(hover:hover) and (pointer:fine)").matches)
+  $("hint").innerHTML = "Drag to rotate · Scroll to zoom<br>Right-drag to move · Double-click to reset<br>Keys: arrows, + −, WASD, R, F, N, Space";
+function showHint(){ const h=$("hint"); h.style.opacity=1; setTimeout(()=>h.style.opacity=0, 5000); }
 function flash(msg){ const h=$("hint"); h.textContent=msg; h.style.opacity=1; setTimeout(()=>h.style.opacity=0, 2500); }
 
 addEventListener("resize", () => {
