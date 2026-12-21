@@ -262,10 +262,10 @@ addEventListener("keydown", e => {
   else if(k === "ArrowDown") S.elev = Math.max(0.12, S.elev - 0.08);
   else if(k === "+" || k === "=") S.scale = Math.min(4, S.scale * 1.15);
   else if(k === "-" || k === "_") S.scale = Math.max(0.25, S.scale / 1.15);
-  else if(k === "w" || k === "W") S.z -= step;
-  else if(k === "s" || k === "S") S.z += step;
-  else if(k === "a" || k === "A") S.x -= step;
-  else if(k === "d" || k === "D") S.x += step;
+  else if(k === "w" || k === "W") S.z += step;
+  else if(k === "s" || k === "S") S.z -= step;
+  else if(k === "a" || k === "A") S.x += step;
+  else if(k === "d" || k === "D") S.x -= step;
   else if(k === "r" || k === "R") reset();
   else if(k === "f" || k === "F") toggleFull();
   else if(k === "n" || k === "N") nightBtn.click();
